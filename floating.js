@@ -1,17 +1,19 @@
-import { mountSayings } from './sayings.js?v=2.3.0';
+import { closet } from './closet.js?v=2.8.2';
+import { mountSayings } from './sayings.js?v=2.8.2';
 
-export const displayName = 'Puppy ThinkLess · BBQ Gà Gà';
+export const displayName = 'Cún Nướng Token · Puppy ThinkLess';
 
 const palettes = [
     ['berry', 'Hồng dâu', 'M0 32Q20 15 44 30T100 23', 'M0 36Q14 26 40 37T100 32'],
     ['apricot', 'Cam mơ', 'M0 31L18 20L38 33L58 17L76 29L88 21L100 27', 'M0 41L27 28L48 40L80 27L100 34'],
     ['matcha', 'Xanh matcha', 'M0 26Q20 12 43 28T100 20', 'M0 30Q22 44 55 31T100 37'],
     ['mint', 'Xanh bạc hà', 'M0 28Q10 23 20 28T40 28T60 28T80 28T100 28', 'M0 36Q10 31 20 36T40 36T60 36T80 36T100 36'],
-    ['sky', 'Xanh da trời', 'M0 30Q8 16 22 24Q33 10 43 29Q53 21 67 31Q80 15 100 25', 'M0 42Q14 23 33 38Q49 28 57 39Q65 29 77 36Q85 28 100 32'],
+    ['sky', 'Xanh trời', 'M0 30Q8 16 22 24Q33 10 43 29Q53 21 67 31Q80 15 100 25', 'M0 42Q14 23 33 38Q49 28 57 39Q65 29 77 36Q85 28 100 32'],
     ['lilac', 'Tím khoai môn', 'M0 24L16 31L39 18L62 31L76 24L100 32', 'M0 40Q27 25 52 35T100 26'],
 ];
 
 function mountAppearance(host, root, prefs, save) {
+    const extras = closet(host,root,prefs,save);
     const grid = root.querySelector('.swatches');
     const modes = [...root.querySelectorAll('[data-mode]')];
     const system = window.matchMedia('(prefers-color-scheme: dark)');
@@ -34,6 +36,7 @@ function mountAppearance(host, root, prefs, save) {
         const mode = modes.find(btn => btn.dataset.mode === prefs.scheme) || modes[0];
         host.dataset.palette = selected.dataset.palette;
         host.toggleAttribute('data-night', mode.dataset.mode === 'dark' || (mode.dataset.mode === 'auto' && system.matches));
+        extras.apply();
         for (const btn of modes) btn.setAttribute('aria-pressed', String(btn === mode));
         for (const btn of swatches) btn.setAttribute('aria-pressed', String(btn === selected));
         root.querySelector('[data-look-label]').textContent = selected.textContent.trim() + ' · ' + mode.textContent.trim();
@@ -46,10 +49,64 @@ function mountAppearance(host, root, prefs, save) {
     };
     system.addEventListener('change', apply);
     apply();
+    root.querySelector('[data-page=appearance]').addEventListener('click',extras.apply);
+    return extras;
+}
+
+function mountPhoto(root) {
+    const key = 'puppyThinkLess.beta.photo.v24';
+    const find = selector => root.querySelector(selector);
+    const images = root.querySelectorAll('.puppy-art img');
+    const original = images[0].src;
+    const file = find('[data-photo-file]');
+    const select = find('[data-photo-pick]');
+    const reset = find('[data-photo-reset]');
+    const note = find('[data-photo-note]');
+    function apply(data) {
+        for (const image of images) {
+            image.src = data || original;
+            image.classList.toggle('custom', !!data);
+        }
+        reset.hidden = !data;
+        note.textContent = data ? 'Chỉ lưu trên máy này, bấm Khôi phục để đổi lại bé cún.' : 'PNG, JPG, WebP · Cắt giữa ảnh, chỉ lưu cục bộ.';
+    }
+    let saved;
+    try { saved = localStorage.getItem(key); } catch {}
+    apply(/^data:image\/(png|webp);base64,/.test(saved) ? saved : null);
+    select.onclick = () => file.click();
+    reset.onclick = () => {
+        try { localStorage.removeItem(key); apply(null); }
+        catch { note.textContent = 'Không thể xóa ảnh cục bộ, vui lòng kiểm tra quyền lưu trữ của trình duyệt.'; }
+    };
+    file.onchange = async () => {
+        const photo = file.files?.[0];
+        file.value = '';
+        if (!photo) return;
+        if (!['image/png','image/jpeg','image/webp'].includes(photo.type) || photo.size > 8*1024*1024) {
+            note.textContent = 'Vui lòng chọn ảnh PNG, JPG hoặc WebP tối đa 8 MB.';
+            return;
+        }
+        const url = URL.createObjectURL(photo);
+        select.disabled = reset.disabled = true;
+        try {
+            const img = new Image();
+            img.src = url;
+            await img.decode();
+            const w = img.naturalWidth, h = img.naturalHeight;
+            const side = Math.min(w,h);
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 240;
+            canvas.getContext('2d').drawImage(img,(w-side)/2,(h-side)/2,side,side,0,0,240,240);
+            const data = canvas.toDataURL('image/webp',.9);
+            try { localStorage.setItem(key,data); apply(data); }
+            catch { note.textContent = 'Bộ nhớ cục bộ không đủ, chưa đổi được ảnh.'; }
+        } catch { note.textContent = 'Đọc ảnh thất bại, vui lòng thử ảnh khác.'; }
+        finally { URL.revokeObjectURL(url); select.disabled = reset.disabled = false; }
+    };
 }
 
 // Position, size and appearance are local to this browser.
-export function mountFloating(host, root) {
+export function mountFloating(host, root, journal) {
     const find = selector => root.querySelector(selector);
     const ball = find('.ball');
     const card = find('#puppy-panel');
@@ -62,20 +119,30 @@ export function mountFloating(host, root) {
     const liveTime = find('[data-live-time]');
     const liveKey = find('[data-live-key]');
     const liveDetail = find('[data-live-detail]');
-    const key = 'puppyThinkLess.launcher.v1';
+    const key = 'puppyThinkLess.beta.launcher.v24';
     const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
     let prefs = {};
-    try { prefs = JSON.parse(localStorage.getItem(key) ?? localStorage.getItem('puppyThinkLess.beta.launcher.v22') ?? localStorage.getItem('puppyThinkLess.beta.launcher.v21') ?? localStorage.getItem('puppyThinkLess.beta.launcher.v2')) || {}; } catch {}
+    try { prefs = JSON.parse(localStorage.getItem(key) ?? localStorage.getItem('puppyThinkLess.launcher.v1') ?? localStorage.getItem('puppyThinkLess.beta.launcher.v22') ?? localStorage.getItem('puppyThinkLess.beta.launcher.v21') ?? localStorage.getItem('puppyThinkLess.beta.launcher.v2')) || {}; } catch {}
     if (typeof prefs !== 'object' || Array.isArray(prefs)) prefs = {};
     const save = () => { try { localStorage.setItem(key, JSON.stringify(prefs)); } catch {} };
-    mountAppearance(host, root, prefs, save);
+    const extras = mountAppearance(host, root, prefs, save);
+    mountPhoto(root);
+    const dock = find('[data-dock]');
+    dock.checked = prefs.dock === true;
+    host.toggleAttribute('data-dock',dock.checked);
+    dock.onchange = () => {
+        prefs.dock = dock.checked;
+        host.toggleAttribute('data-dock',dock.checked);
+        place();
+        save();
+    };
     const menu = document.createElement('div');
     menu.className = 'inline-drawer';
     menu.innerHTML = `<div class="inline-drawer-toggle inline-drawer-header">
       <b><i class="fa-solid fa-paw"></i> ${displayName}</b>
       <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
       <div class="inline-drawer-content">
-       <label class="checkbox_label"><input type="checkbox">Hiện bong bóng cún con</label>
+       <label class="checkbox_label"><input type="checkbox">Hiện bong bóng nổi Cún con</label>
        <div class="flex-container"><button type="button" class="menu_button" style="width:auto">Mở bảng điều khiển</button>
        <button type="button" class="menu_button" style="width:auto">Đặt lại vị trí</button></div>
       </div>`;
@@ -127,7 +194,9 @@ export function mountFloating(host, root) {
     }
     function placeBall() {
         const {x,y,w,h,dx,dy} = bounds();
-        const left = x + clamp(Number.isFinite(prefs.x) ? prefs.x : .985, 0, 1) * dx;
+        const fraction = clamp(Number.isFinite(prefs.x) ? prefs.x : .985, 0, 1);
+        const snap = dock.checked && !(drag && suppress);
+        const left = x + (snap ? Math.round(fraction) : fraction) * dx;
         const top = y + clamp(Number.isFinite(prefs.y) ? prefs.y : .62, 0, 1) * dy;
         ball.style.left = Math.round(left) + 'px';
         ball.style.top = Math.round(top) + 'px';
@@ -144,7 +213,7 @@ export function mountFloating(host, root) {
         }
         host.dataset.live = stats.tone;
         const diameter = prefs.size;
-        const span = 188;
+        const span = Math.min(220, w);
         const overlap = Math.min(20, Math.round(diameter / 2));
         const right = x + w - left - diameter;
         const toLeft = left - x > right;
@@ -179,12 +248,14 @@ export function mountFloating(host, root) {
         ball.style.visibility = side ? '' : 'hidden';
     }
     const toggle = open => {
+        if (!open && !find('[data-journal]').hidden) journal.close();
         if (!open && !find('[data-picker]').hidden) find('[data-return]').click();
         card.hidden = !open;
         ball.setAttribute('aria-expanded', String(open));
         ball.style.visibility = '';
         place();
         if (open) {
+            host.dispatchEvent(new Event('puppy-open'));
             card.scrollTop = 0;
             find('[data-close]').focus({preventScroll:true});
         }
@@ -209,8 +280,14 @@ export function mountFloating(host, root) {
     });
     function endDrag(e) {
         if (drag?.id !== e.pointerId) return;
-        if (suppress) save();
         drag = null;
+        if (suppress) {
+            if (dock.checked) {
+                prefs.x = Math.round(prefs.x);
+                place();
+            }
+            save();
+        }
     }
     for (const event of ['pointerup','pointercancel','lostpointercapture']) ball.addEventListener(event, endDrag);
     ball.addEventListener('click', e => {
@@ -221,7 +298,7 @@ export function mountFloating(host, root) {
     pin.onclick = () => {
         const pinned = pin.getAttribute('aria-pressed') !== 'true';
         pin.setAttribute('aria-pressed', String(pinned));
-        pin.title = pinned ? 'Bỏ ghim' : 'Ghim bảng';
+        pin.title = pinned ? 'Bỏ ghim bảng' : 'Ghim bảng';
         pin.setAttribute('aria-label', pin.title);
     };
     document.addEventListener('pointerdown', e => {
@@ -230,6 +307,7 @@ export function mountFloating(host, root) {
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && !card.hidden) {
             e.stopPropagation();
+            if (!find('[data-journal]').hidden) return journal.leave();
             if (!find('[data-picker]').hidden) {
                 find('[data-return]').click();
                 return;
@@ -258,10 +336,13 @@ export function mountFloating(host, root) {
         toggle(false);
         save();
     };
-    const details = find('details');
+    const details = find('[data-more-settings]');
     details.addEventListener('toggle', () => {
         place();
-        if (details.open) card.scrollTop = card.scrollHeight;
+        if (details.open) {
+            const top = card.getBoundingClientRect().top + parseFloat(getComputedStyle(card).scrollPaddingTop);
+            card.scrollTop += details.getBoundingClientRect().top - top;
+        }
     });
     new ResizeObserver(place).observe(card);
     window.addEventListener('resize', place);
@@ -274,7 +355,7 @@ export function mountFloating(host, root) {
         css.addEventListener('load', () => { host.hidden = false; place(); }, {once:true});
         css.addEventListener('error', () => {
             host.hidden = true;
-            menu.querySelector('label').textContent = `${displayName} tải CSS thất bại, hãy cập nhật extension và tải lại trang.`;
+            menu.querySelector('label').textContent = `${displayName} tải giao diện thất bại, vui lòng cập nhật tiện ích và tải lại trang.`;
         }, {once:true});
     }
     document.body.append(host);
@@ -283,7 +364,10 @@ export function mountFloating(host, root) {
         live(next, done = false) {
             clearTimeout(hideTimer);
             const previous = stats;
+            next = extras.format(next);
             stats = next;
+            if (next) host.dataset.mood=next.tone;
+            else delete host.dataset.mood;
             if (next) {
                 if (previous?.label !== next.label) liveLabel.textContent = next.label;
                 if (previous?.time !== next.time) liveTime.textContent = next.time;
@@ -291,9 +375,10 @@ export function mountFloating(host, root) {
                 if (previous?.detail !== next.detail) liveDetail.textContent = next.detail;
             }
             if (previous?.tone !== next?.tone) placePill(placeBall());
-            sayings.tick(next && !done && !pill.hidden && next.tone !== 'paused' && next.label !== 'Đang hoàn tất');
+            sayings.tick(next && !done && !pill.hidden && next.tone !== 'paused' && next.label !== 'Đang chốt');
             if (done) hideTimer = setTimeout(() => {
                 stats = null;
+                delete host.dataset.mood;
                 pill.classList.remove('open');
                 delete host.dataset.live;
             }, 5000);

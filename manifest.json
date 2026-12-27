@@ -1,12 +1,12 @@
 {
-    "display_name": "Puppy ThinkLess · BBQ Gà Gà",
+    "display_name": "Cún Nướng Token · Puppy ThinkLess",
     "loading_order": 190,
     "requires": [],
     "optional": [],
     "js": "index.js",
     "css": "",
     "author": "Puppy",
-    "version": "2.3.0",
+    "version": "2.9.4",
     "auto_update": true,
-    "homePage": "https://github.com/Despolca/BBQ"
+    "homePage": "https://github.com/Despolca/PuppyTokenGrill"
 }
